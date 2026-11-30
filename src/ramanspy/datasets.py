@@ -464,8 +464,7 @@ def rruff(dataset: str, folder=None, download: bool = True) -> Tuple[List[core.S
         return _download_rruff(dataset)
     else:
         dir_ = dataset if folder is None else os.path.join(folder, dataset)
-        files = [open(filename, 'r') for filename in glob.glob(f"{dir_}/*.txt")]
-        return _parse_rruff_files(files)
+        return _parse_rruff_files(glob.iglob(f"{dir_}/*.txt"), open)
 
 
 def _download_rruff(dataset):
@@ -476,9 +475,7 @@ def _download_rruff(dataset):
 
     with urlopen(zipurl) as zipresp:
         with ZipFile(BytesIO(zipresp.read())) as zipfile:
-            files = [zipfile.open(file_name) for file_name in zipfile.namelist()]
-
-            return _parse_rruff_files(files)
+            return _parse_rruff_files(zipfile.namelist(), zipfile.open)
 
 
 def _parse_rruff_file(file) -> Tuple[List[core.SpectralContainer], dict] or None:
@@ -503,17 +500,16 @@ def _parse_rruff_file(file) -> Tuple[List[core.SpectralContainer], dict] or None
             intensities.append(float(intensity_value.strip()))
             shift_axis.append(float(axis_value.strip()))
 
-    file.close()
-
     if len(intensities) > 0:
         return core.Spectrum(intensities, shift_axis), metadata
 
 
-def _parse_rruff_files(files) -> Tuple[List[core.SpectralContainer], List[dict]]:
+def _parse_rruff_files(filenames, opener) -> Tuple[List[core.SpectralContainer], List[dict]]:
     spectra = []
     metadata = []
-    for file in files:
-        result = _parse_rruff_file(file)
+    for filename in filenames:
+        with opener(filename) as file:
+            result = _parse_rruff_file(file)
 
         if result is None:
             continue
